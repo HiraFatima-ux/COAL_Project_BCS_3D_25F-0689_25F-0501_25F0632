@@ -943,3 +943,425 @@ Present:
         pop     es
         pop     ds
         PROC_LEAVE 0
+shl     si, 1
+push    word[stomp_table + si]
+call    AddScore
+jmp     short.chain
+.oneup : call    AddLife
+.chain : inc     word[mario_chain]
+mov     word[mario_ground], 0
+mov     ax, STOMP_BOUNCE
+cmp     byte[key_state + KEY_SPACE], 0
+je.bounce
+mov     ax, BOUNCE_HELD; jump key held = higher bounce
+.bounce:
+mov[mario_vy], ax
+PROC_LEAVE 2
+
+; HurtMario - Super Mario shrinks(2 s invulnerable), Small Mario dies
+HurtMario :
+PROC_ENTER
+cmp     word[mario_hp], 2
+jb.die
+mov     word[mario_hp], 1
+mov     word[mario_form], 0
+add     word[mario_y], 16; feet stay where they are
+mov     word[mario_h], 16
+mov     word[mario_invuln], INVULN_FRAMES
+jmp     short.out
+.die:   mov     word[mario_dead], 1
+.out : PROC_LEAVE 0
+
+; ResolveEntities - Mario against enemies, shells and mushrooms(step 5)
+ResolveEntities:
+PROC_ENTER
+mov     si, enemies
+mov     cx, ENT_COUNT
+.loop : cmp     byte[si + E_TYPE], ET_NONE
+jne     ..@sk10
+jmp.next
+..@sk10:
+mov     ax, [mario_x]; entity rectangle overlap test
+add     ax, 2
+push    ax
+push    word[mario_y]
+push    word 12
+push    word[mario_h]
+mov     ax, [si + E_X]
+add     ax, 2
+push    ax
+push    word[si + E_Y]
+push    word 12
+push    word 16
+call    RectOverlap
+or ax, ax
+jnz     ..@sk11
+jmp.next
+..@sk11:
+cmp     byte[si + E_TYPE], ET_MUSHROOM
+je.mushroom
+cmp     byte[si + E_STATE], EST_WALK
+jae     ..@sk12; still idle(off screen)
+jmp.next
+..@sk12:
+cmp     byte[si + E_STATE], EST_FLAT
+jne     ..@sk13
+jmp.next
+..@sk13:
+cmp     byte[si + E_STATE], EST_SHELL
+jb.live
+cmp     byte[si + E_GRACE], 0; shells ignore Mario right after a kick
+jne.next
+cmp     byte[si + E_STATE], EST_SHELL
+je.kick
+.live:  cmp     word[mario_vy], 0; stomp: falling and feet were high
+jle.no_stomp
+mov     ax, [si + E_Y]
+add     ax, 8
+cmp[mario_prev_feet], ax
+jg.no_stomp
+push    si
+call    StompEntity
+jmp     short.next
+.no_stomp:
+cmp     word[mario_invuln], 0
+jne.next; blinking: contact does nothing
+call    HurtMario
+jmp     short.next
+.kick : push    word 400; touch a stationary shell : kick it
+call    AddScore
+mov     byte[si + E_STATE], EST_SLIDE
+mov     byte[si + E_GRACE], GRACE_FRAMES
+mov     ax, [si + E_X]
+cmp     ax, [mario_x]
+jl.kick_left; shell is left of Mario : slides left
+mov     word[si + E_VX], SHELL_SPD
+jmp     short.next
+.kick_left :
+    mov     word[si + E_VX], -SHELL_SPD
+    jmp     short.next
+    .mushroom :
+    push    word 1000
+    call    AddScore
+    mov     byte[si + E_TYPE], ET_NONE
+    cmp     word[mario_hp], 2
+    jae.next; already Super : points only
+    mov     word[mario_hp], 2
+    mov     word[mario_form], 1
+    sub     word[mario_y], 16; keep the feet fixed
+    mov     word[mario_h], 32
+    .next:  add     si, E_SIZE
+    dec     cx
+    jz      ..@sk14
+    jmp.loop
+    ..@sk14:
+PROC_LEAVE 0
+
+; ============================================================================ =
+;  RENDERING(frame steps 9 and 10)
+; ============================================================================ =
+; DrawMap(camera) - 21 columns starting at camera / 16, shifted by camera mod 16
+DrawMap:
+PROC_ENTER
+mov     ax, [bp + 4]
+mov     dx, ax
+shr     ax, 4; first column
+and dx, 15; pixel offset of that column
+mov     di, ax; di = world column
+xor si, si; si = screen column 0..20
+.col:   cmp     di, MAP_W
+jae.done
+mov     bx, work_map + MAP_W; start at row 1 (row 0 is the HUD)
+add     bx, di
+mov     cx, 1; cx = row
+.row:   mov     al, [bx]
+or al, al
+jz.skip; sky is already in the buffer
+mov     ax, si
+shl     ax, 4
+sub     ax, dx
+push    ax
+mov     ax, cx
+shl     ax, 4
+push    ax
+xor ah, ah
+mov     al, [bx]
+push    ax
+call    DrawTile
+.skip:  add     bx, MAP_W
+inc     cx
+cmp     cx, MAP_H
+jb.row
+inc     si
+inc     di
+cmp     si, 21
+jb.col
+.done:  PROC_LEAVE 2
+
+; DrawEntities(camera)
+DrawEntities:
+PROC_ENTER
+mov     si, enemies
+mov     cx, ENT_COUNT
+.loop : cmp     byte[si + E_TYPE], ET_NONE
+je.next
+mov     ax, [si + E_X]
+sub     ax, [bp + 4]
+cmp     ax, -16
+jle.next
+cmp     ax, SCREEN_W
+jge.next
+push    ax
+push    word[si + E_Y]
+xor dx, dx
+mov     al, [si + E_TYPE]
+cmp     al, ET_MUSHROOM
+jne.not_m
+mov     bx, spr_mushroom
+jmp     short.draw
+.not_m: cmp     al, ET_GOOMBA
+jne.koopa
+mov     bx, spr_goomba
+cmp     byte[si + E_STATE], EST_FLAT
+jne.g_anim
+mov     bx, spr_goomba_flat
+jmp     short.draw
+.g_anim:
+test    word[frame_cnt], 8; walking animation = mirror
+jz.draw
+mov     dx, 1
+jmp     short.draw
+.koopa: cmp     byte[si + E_STATE], EST_SHELL
+jb.k_walk
+mov     bx, spr_shell
+jmp     short.draw
+.k_walk :
+    mov     bx, spr_koopa
+    cmp     word[si + E_VX], 0
+    jge.draw
+    mov     dx, 1
+    .draw : push    bx
+    push    dx
+    call    DrawSprite
+    .next : add     si, E_SIZE
+    dec     cx
+    jnz.loop
+    PROC_LEAVE 2
+
+    ; DrawEffects(camera) - the coin that pops out of a "?" block
+    DrawEffects :
+PROC_ENTER
+cmp     word[pop_timer], 0
+je.out
+mov     ax, [pop_x]
+sub     ax, [bp + 4]
+push    ax
+push    word[pop_y]
+push    word spr_coin
+push    word 0
+call    DrawSprite
+.out:   PROC_LEAVE 2
+
+; DrawMario(camera) - pose, form, facing and blinking
+DrawMario :
+PROC_ENTER
+cmp     word[mario_invuln], 0
+je.show
+test    word[frame_cnt], 1; blink: only every second frame
+jnz.out
+.show : mov     ax, [mario_x]
+sub     ax, [bp + 4]
+push    ax
+push    word[mario_y]
+xor bx, bx; pose: 0 stand
+cmp     word[mario_ground], 0
+jne.ground
+mov     bx, 6; jump
+jmp     short.pose
+.ground:
+cmp     word[mario_vx], 0
+je.pose
+mov     bx, 2; run frame 1
+test    word[mario_anim], 4
+jz.pose
+mov     bx, 4; run frame 2
+.pose:  cmp     word[mario_form], 0
+jne.super
+push    word[small_sprites + bx]
+xor ax, ax
+jmp     short.flags
+.super : push    word[super_sprites + bx]
+mov     ax, 2; tall
+.flags: cmp     word[mario_facing], 0
+jne.go
+or ax, 1; mirrored when facing left
+.go:    push    ax
+call    DrawSprite
+.out : PROC_LEAVE 2
+
+; DrawHud - the top 16 - pixel strip and the black bottom strip
+DrawHud :
+PROC_ENTER
+RECT    0, 0, SCREEN_W, HUD_H, COL_BLACK
+RECT    0, 192, SCREEN_W, 8, COL_BLACK
+TEXT    8, 0, str_score, COL_YELLOW
+NUM     8, 8, [score_lo], [score_hi], 6, COL_WHITE
+TEXT    72, 0, str_coins, COL_YELLOW
+TEXT    72, 8, str_x, COL_WHITE
+NUM     80, 8, [coins], 0, 2, COL_WHITE
+TEXT    128, 0, str_world, COL_YELLOW
+TEXT    128, 8, str_world_val, COL_WHITE
+TEXT    184, 0, str_time, COL_YELLOW
+mov     bx, COL_WHITE
+cmp     word[time_left], 100; hurry: blink red below 100
+jge.col
+test    word[frame_cnt], 8
+jz.col
+mov     bx, COL_RED
+.col : NUM     184, 8, [time_left], 0, 3, bx
+TEXT    232, 0, str_lives, COL_YELLOW
+TEXT    232, 8, str_x, COL_WHITE
+NUM     240, 8, [lives], 0, 2, COL_WHITE
+SPRITE  278, 0, spr_heart_full, 0
+mov     ax, spr_heart_empty
+cmp     word[mario_hp], 2
+jb.h2
+mov     ax, spr_heart_full
+.h2:    push    word 296
+push    word 0
+push    ax
+push    word 0
+call    DrawSprite
+PROC_LEAVE 0
+
+; RenderGame(camera) - frame step 9
+RenderGame:
+PROC_ENTER
+push    word[bp + 4]
+call    DrawBackground
+push    word[bp + 4]
+call    DrawMap
+push    word[bp + 4]
+call    DrawEffects
+push    word[bp + 4]
+call    DrawEntities
+push    word[bp + 4]
+call    DrawMario
+call    DrawHud
+PROC_LEAVE 2
+
+; ============================================================================ =
+;  MODULES 14 / 15 - RESET, GAME STATES AND SCREENS
+; ============================================================================ =
+; ResetLevel - map, enemies, mushrooms, clock, camera and Mario
+ResetLevel :
+PROC_ENTER
+push    es
+push    cs
+pop     es
+cld
+mov     si, level_original; original map->working map
+mov     di, work_map
+mov     cx, MAP_W* MAP_H
+rep     movsb
+mov     si, enemy_init; enemy start table->live table
+mov     di, enemies
+mov     cx, ENEMY_SLOTS* E_SIZE
+rep     movsb
+mov     cx, MUSH_SLOTS* E_SIZE; mushroom slots empty
+xor al, al
+rep     stosb
+pop     es
+mov     word[mario_xl], 0
+mov     word[mario_x], 32
+mov     word[mario_yl], 0
+mov     word[mario_y], 144
+mov     word[mario_vx], 0
+mov     word[mario_vy], 0
+mov     word[mario_h], 16
+mov     word[mario_hp], 1
+mov     word[mario_form], 0
+mov     word[mario_ground], 1
+mov     word[mario_facing], 1
+mov     word[mario_invuln], 0
+mov     word[mario_chain], 0
+mov     word[mario_anim], 0
+mov     word[mario_dead], 0
+mov     word[mario_prev_feet], 160
+mov     word[camera_x], 0
+mov     word[time_left], LEVEL_TIME
+mov     word[clock_acc], 0
+mov     word[pole_hit], 0
+mov     word[pop_timer], 0
+mov     word[death_timer], 0
+call    FlushKeys
+PROC_LEAVE 0
+
+; NewGame - score, coins, lives and a fresh level
+NewGame :
+PROC_ENTER
+mov     word[score_lo], 0
+mov     word[score_hi], 0
+mov     word[coins], 0
+mov     word[lives], START_LIVES
+call    ResetLevel
+PROC_LEAVE 0
+
+; ----------------------------------------------------------------TITLE
+StateTitle :
+PROC_ENTER
+cmp     byte[key_state + KEY_F1], 0; F1 held : colour test(module 2)
+je.normal
+call    ColourTest
+call    Present
+jmp.out
+.normal :
+    push    word KEY_UP
+    call    ConsumeKey
+    or ax, ax
+    jz.no_up
+    mov     byte[title_sel], 0
+    .no_up: push    word KEY_DOWN
+    call    ConsumeKey
+    or ax, ax
+    jz.no_down
+    mov     byte[title_sel], 1
+    .no_down :
+    push    word KEY_ESC
+    call    ConsumeKey
+    or ax, ax
+    jz.no_esc
+    mov     byte[state], ST_EXIT
+    jmp.out
+    .no_esc:
+push    word KEY_ENTER
+call    ConsumeKey
+or ax, ax
+jz.draw
+cmp     byte[title_sel], 0
+jne.exit
+call    NewGame
+mov     byte[state], ST_PLAYING
+jmp.out
+.exit:  mov     byte[state], ST_EXIT
+jmp.out
+.draw : push    word[frame_cnt]
+call    DrawBackground
+xor si, si
+.ground :
+    mov     ax, si
+    shl     ax, 4
+    push    ax
+    push    word 128
+    push    word TILE_GROUND
+    call    DrawTile
+    mov     ax, si
+    shl     ax, 4
+    push    ax
+    push    word 144
+    push    word TILE_GROUND
+    call    DrawTile
+    inc     si
+    cmp     si, 20
+    jb.ground
+    RECT    0, 160, SCREEN_W, 40, COL_BLACK
