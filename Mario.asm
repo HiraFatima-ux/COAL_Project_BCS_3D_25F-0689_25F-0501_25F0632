@@ -238,3 +238,146 @@ ENT_COUNT       equ     ENEMY_SLOTS + MUSH_SLOTS
         dw      0, (%2)*16, 0, (%3)*16, 0, 0
         db      0, 0
 %endmacro
+
+; =============================================================================
+;  MODULE 1 - PROGRAM SKELETON, MEMORY, START-UP AND CLEAN EXIT
+; =============================================================================
+main:
+        cld
+        ; --- give back the memory we do not need, then allocate the frame
+        ;     buffer as a second 64000-byte segment (INT 21h AH=4Ah / 48h)
+        mov     bx, 1000h               ; keep 64 KB for code+data+stack
+        mov     ah, 4Ah
+        int     21h
+        jc      .no_memory
+        mov     bx, FB_PARAS
+        mov     ah, 48h
+        int     21h
+        jc      .no_memory
+        mov     [fb_seg], ax
+        jmp     short .memory_ok
+.no_memory:
+        mov     dx, msg_no_memory
+        mov     ah, 09h
+        int     21h
+        mov     ax, 4C01h
+        int     21h
+.memory_ok:
+        ; --- convert the ASCII art and the level text into palette / tile codes
+        push    word colour_pairs
+        call    BuildXlat
+        push    word art_start
+        push    word art_end - art_start
+        call    TranslateBlock
+        push    word tile_pairs
+        call    BuildXlat
+        push    word level_original
+        push    word MAP_W * MAP_H
+        call    TranslateBlock
+        ; --- BIOS font, video mode 13h, palette
+        call    GetBiosFont
+        mov     ax, 0013h
+        int     10h
+        call    SetPalette
+        ; --- hardware interrupts
+        call    InstallHandlers
+        mov     byte [state], ST_TITLE
+        mov     ax, [tick_counter]
+        mov     [last_tick], ax
+        call    FlushKeys
+
+.main_loop:
+        call    WaitTick                ; step 1 of every frame
+        xor     bh, bh
+        mov     bl, [state]
+        cmp     bl, ST_EXIT
+        je      .quit
+        shl     bx, 1
+        call    word [state_table + bx] ; jump table indexed by the state
+        inc     word [frame_cnt]
+        jmp     .main_loop
+
+.quit:
+        call    RemoveHandlers          ; restores keyboard, timer and PIT
+        mov     ax, 0003h               ; back to 80x25 text mode
+        int     10h
+        mov     ax, 4C00h               ; exit to DOS
+        int     21h
+
+; -----------------------------------------------------------------------------
+; BuildXlat(pairs)  - clears xlat_tab and fills it from a list of
+;                     (character, value) byte pairs ended by a zero byte.
+; -----------------------------------------------------------------------------
+BuildXlat:
+        PROC_ENTER
+        push    es
+        push    cs
+        pop     es
+        mov     di, xlat_tab
+        mov     cx, 256
+        xor     al, al
+        rep     stosb
+        mov     si, [bp+4]
+.next:  lodsb
+        or      al, al
+        jz      .done
+        mov     bl, al
+        xor     bh, bh
+        lodsb
+        mov     [xlat_tab + bx], al     ; based/indexed store
+        jmp     .next
+.done:  pop     es
+        PROC_LEAVE 2
+
+; -----------------------------------------------------------------------------
+; TranslateBlock(addr, length) - translates every byte through xlat_tab (XLAT)
+; -----------------------------------------------------------------------------
+TranslateBlock:
+        PROC_ENTER
+        push    es
+        push    cs
+        pop     es
+        mov     si, [bp+6]
+        mov     di, si
+        mov     cx, [bp+4]
+        mov     bx, xlat_tab
+.l:     lodsb
+        xlat
+        stosb
+        loop    .l
+        pop     es
+        PROC_LEAVE 4
+
+; -----------------------------------------------------------------------------
+; GetBiosFont - asks the BIOS (INT 10h AX=1130h) for the ROM 8x8 font pointer
+; -----------------------------------------------------------------------------
+GetBiosFont:
+        PROC_ENTER
+        push    es
+        push    bp
+        mov     ax, 1130h
+        mov     bh, 03h
+        int     10h
+        mov     ax, bp
+        mov     dx, es
+        pop     bp
+        pop     es
+        mov     [font_off], ax
+        mov     [font_seg], dx
+        PROC_LEAVE 0
+
+; -----------------------------------------------------------------------------
+; SetPalette - loads our 16 colours into the VGA DAC (INT 10h AX=1012h)
+; -----------------------------------------------------------------------------
+SetPalette:
+        PROC_ENTER
+        push    es
+        push    cs
+        pop     es
+        mov     dx, palette
+        xor     bx, bx
+        mov     cx, 16
+        mov     ax, 1012h
+        int     10h
+        pop     es
+        PROC_LEAVE 0
