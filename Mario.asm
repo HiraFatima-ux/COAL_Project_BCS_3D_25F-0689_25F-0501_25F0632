@@ -1772,3 +1772,139 @@ glyph_buf       times 8 db 0
 state           db      ST_TITLE
 title_sel       db      0
 score_lo        dw      0; 32 - bit score : low word first
+score_hi        dw      0
+coins           dw      0
+lives           dw      START_LIVES
+time_left       dw      LEVEL_TIME
+clock_acc       dw      0
+camera_x        dw      0
+state_timer     dw      0
+death_timer     dw      0
+win_phase       dw      0
+win_timer       dw      0
+bonus_points    dw      0
+pole_hit        dw      0
+pole_col        dw      0
+pop_x           dw      0
+pop_y           dw      0
+pop_timer       dw      0
+; ----hero data
+mario_xl        dw      0
+mario_x         dw      32
+mario_yl        dw      0
+mario_y         dw      144
+mario_vx        dw      0
+mario_vy        dw      0
+mario_h         dw      16
+mario_hp        dw      1
+mario_form      dw      0
+mario_ground    dw      1
+mario_facing    dw      1
+mario_invuln    dw      0
+mario_chain     dw      0
+mario_anim      dw      0
+mario_dead      dw      0
+mario_prev_feet dw      160
+
+enemy_init:     ENEMY   ET_GOOMBA, 15, 9
+ENEMY   ET_GOOMBA, 24, 9
+ENEMY   ET_GOOMBA, 26, 9
+ENEMY   ET_GOOMBA, 36, 9
+ENEMY   ET_KOOPA, 40, 9
+ENEMY   ET_GOOMBA, 43, 9
+ENEMY   ET_KOOPA, 48, 9
+ENEMY   ET_NONE, 0, 0
+
+; ----level: original(never changed) and working copy
+level_original :
+db      "............................................................"; row  0
+db      "........................................................o..."; row  1
+db      "........................................................F..."; row  2
+db      "........................................................|..."; row  3
+db      "........................................................|..."; row  4
+db      ".........CC.............................................|..."; row  5
+db      "........Q..BMBQB......Q.BBBB........BBMBB............S..|..."; row  6
+db      ".............................CCC.<>..........CC.....SSCC|..."; row  7
+db      ".....CCC...........<>............()................SSS..|..."; row  8
+db      "...................()............()...............SSSS..S..."; row  9
+db      "GGGGGGGGGGGGGGGGGGGGGGGGGGGGG...GGGGGGGGGGGGG..GGGGGGGGGGGGG"; row 10
+db      "GGGGGGGGGGGGGGGGGGGGGGGGGGGGG...GGGGGGGGGGGGG..GGGGGGGGGGGGG"; row 11
+
+; ----art: 16x16 bitmaps written as text, translated at start - up
+% macro ROW 1
+% strlen _n % 1
+% if _n != 16
+% error "art row is not 16 characters"
+% endif
+db % 1
+% endmacro
+
+% macro SKYROW 0
+ROW     "ssssssssssssssss"
+% endmacro
+% macro BLANK 0
+ROW     "................"
+% endmacro
+
+art_start :
+; ------------------------------------------------------------ - tiles 0..14
+tile_gfx:
+; 0 sky
+% rep 16
+SKYROW
+% endrep
+; 1 ground
+ROW     "KKKKKKKKKKKKKKKK"
+% rep 6
+ROW     "BBBBBBBKBBBBBBBK"
+% endrep
+ROW     "KKKKKKKKKKKKKKKK"
+% rep 7
+ROW     "KBBBBBBBKBBBBBBB"
+% endrep
+ROW     "KKKKKKKKKKKKKKKK"
+; 2 brick
+ROW     "KKKKKKKKKKKKKKKK"
+% rep 6
+ROW     "OOOOOOOKOOOOOOOK"
+% endrep
+ROW     "KKKKKKKKKKKKKKKK"
+% rep 7
+ROW     "KOOOOOOOKOOOOOOO"
+% endrep
+ROW     "KKKKKKKKKKKKKKKK"
+; 3 and 4: "?" block(coin / mushroom look the same)
+% rep 2
+ROW     "KKKKKKKKKKKKKKKK"
+ROW     "KYYYYYYYYYYYYYYK"
+ROW     "KYYYYYBBBBYYYYYK"
+ROW     "KYYYYBBYYBBYYYYK"
+ROW     "KYYYYBBYYBBYYYYK"
+ROW     "KYYYYYYYBBYYYYYK"
+ROW     "KYYYYYYBBYYYYYYK"
+ROW     "KYYYYYYBBYYYYYYK"
+ROW     "KYYYYYYBBYYYYYYK"
+ROW     "KYYYYYYYYYYYYYYK"
+ROW     "KYYYYYYBBYYYYYYK"
+ROW     "KYYYYYYBBYYYYYYK"
+ROW     "KYYYYYYYYYYYYYYK"
+ROW     "KYYYYYYYYYYYYYYK"
+ROW     "KYYYYYYYYYYYYYYK"
+ROW     "KKKKKKKKKKKKKKKK"
+% endrep
+; 5 empty block
+ROW     "KKKKKKKKKKKKKKKK"
+% rep 14
+ROW     "KBBBBBBBBBBBBBBK"
+% endrep
+ROW     "KKKKKKKKKKKKKKKK"
+; 6 pipe top - left
+ROW     "KKKKKKKKKKKKKKKK"
+% rep 14
+ROW     "KGHHGGGGGGGGGGGG"
+% endrep
+ROW     "KKKKKKKKKKKKKKKK"
+; 7 pipe top - right
+ROW     "KKKKKKKKKKKKKKKK"
+% rep 14
+ROW     "GGGGGGGGGGGGDDGK"
