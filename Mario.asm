@@ -43,6 +43,19 @@ COL_BLACK       equ     6
 COL_WHITE       equ     7
 COL_YELLOW      equ     8
 
+; background colours (palette indices 16..29, loaded by SetPalette from bg_palette)
+BG_SKY0         equ     16              ; 6 sky gradient bands: 16..21
+BG_FAR_TOP      equ     22
+BG_FAR_BODY     equ     23
+BG_NEAR_TOP     equ     24
+BG_NEAR_BODY    equ     25
+BG_CLOUD        equ     26
+BG_CLOUD2       equ     27
+BG_SUN          equ     28
+BG_GLOW         equ     29
+CLOUD_COUNT     equ     5
+HORIZON_Y       equ     160             ; top of the ground tiles
+
 ; scan codes
 KEY_ESC         equ     01h
 KEY_P           equ     19h
@@ -255,6 +268,11 @@ main:
         int     21h
         jc      .no_memory
         mov     [fb_seg], ax
+        mov     bx, FB_PARAS            ; second buffer: cached background
+        mov     ah, 48h
+        int     21h
+        jc      .no_memory
+        mov     [bg_seg], ax
         jmp     short .memory_ok
 .no_memory:
         mov     dx, msg_no_memory
@@ -379,9 +397,15 @@ SetPalette:
         mov     cx, 16
         mov     ax, 1012h
         int     10h
+        mov     dx, bg_palette          ; extra colours 16..31 for the background
+        mov     bx, 16
+        mov     cx, 16
+        mov     ax, 1012h
+        int     10h
         pop     es
         PROC_LEAVE 0
-=============================================================================
+
+; =============================================================================
 ;  MODULES 7 and 8 - KEYBOARD AND TIMER INTERRUPT HANDLERS
 ; =============================================================================
 ; InstallHandlers - save old INT 09h / INT 08h vectors, install ours and set
@@ -546,8 +570,7 @@ FlushKeys:
         pop     es
         PROC_LEAVE 0
 
-;
-=============================================================================
+; =============================================================================
 ;  MODULES 2, 4, 5 - VIDEO, SPRITES, FRAME BUFFER
 ;  All drawing goes into the off-screen frame buffer (segment [fb_seg]).
 ; =============================================================================
@@ -615,6 +638,276 @@ FillRect:
         pop     es
 .done:  PROC_LEAVE 10
 
+; =============================================================================
+;  BACKGROUND - gradient sky, sun, drifting clouds, two parallax hill layers
+; =============================================================================
+; HSpan(x, y, w, colour) - horizontal line, x may be negative, clipped both sides
+HSpan:
+        PROC_ENTER
+        push    es
+        mov     ax, [bp+10]             ; x
+        mov     cx, [bp+6]              ; w
+        cmp     ax, 0
+        jge     .lok
+        add     cx, ax                  ; cut the part left of the screen
+        xor     ax, ax
+.lok:   mov     dx, SCREEN_W
+        sub     dx, ax                  ; room to the right edge
+        cmp     cx, dx
+        jle     .rok
+        mov     cx, dx
+.rok:   cmp     cx, 0
+        jle     .done
+        mov     bx, [bp+8]              ; y
+        cmp     bx, SCREEN_H
+        jae     .done
+        mov     di, bx
+        shl     di, 8
+        shl     bx, 6
+        add     di, bx
+        add     di, ax
+        mov     es, [fb_seg]
+        mov     al, [bp+4]
+        rep     stosb
+.done:  pop     es
+        PROC_LEAVE 8
+
+; DrawCloudAt(x, y) - one cloud built from the rows of cloud_shape
+DrawCloudAt:
+        PROC_ENTER
+        mov     si, cloud_shape
+.row:   xor     ah, ah
+        mov     al, [si]
+        cmp     al, 0FFh                ; end marker
+        je      .done
+        add     ax, [bp+6]              ; x + column offset
+        push    ax
+        xor     ah, ah
+        mov     al, [si+1]
+        add     ax, [bp+4]              ; y + row offset
+        push    ax
+        xor     ah, ah
+        mov     al, [si+2]              ; width
+        push    ax
+        xor     ah, ah
+        mov     al, [si+3]              ; colour
+        push    ax
+        call    HSpan
+        add     si, 4
+        jmp     short .row
+.done:  PROC_LEAVE 4
+
+; DrawClouds(camera) - clouds repeat every 512 pixels, move slowly with the
+;                      camera (1/8 speed) and drift a little by themselves
+DrawClouds:
+        PROC_ENTER
+        mov     ax, [bp+4]
+        shr     ax, 3
+        mov     dx, [frame_cnt]
+        shr     dx, 4
+        add     ax, dx                  ; ax = scroll amount
+        mov     si, cloud_tab
+        mov     cx, CLOUD_COUNT
+.next:  mov     bx, [si]                ; base x of this cloud
+        sub     bx, ax
+        and     bx, 511
+        sub     bx, 80                  ; -80 .. 431
+        cmp     bx, SCREEN_W
+        jge     .skip
+        push    bx
+        push    word [si+2]             ; y
+        call    DrawCloudAt
+.skip:  add     si, 4
+        loop    .next
+        PROC_LEAVE 2
+
+; DrawSun - an octagon with a soft glow behind it (fixed on the screen)
+DrawSun:
+        PROC_ENTER
+        RECT    255, 24, 14, 2, BG_GLOW
+        RECT    252, 26, 20, 2, BG_GLOW
+        RECT    249, 28, 26, 2, BG_GLOW
+        RECT    247, 30, 30, 16, BG_GLOW
+        RECT    249, 46, 26, 2, BG_GLOW
+        RECT    252, 48, 20, 2, BG_GLOW
+        RECT    255, 50, 14, 2, BG_GLOW
+        RECT    257, 28, 10, 2, BG_SUN
+        RECT    254, 30, 16, 2, BG_SUN
+        RECT    251, 32, 22, 12, BG_SUN
+        RECT    254, 44, 16, 2, BG_SUN
+        RECT    257, 46, 10, 2, BG_SUN
+        PROC_LEAVE 0
+
+; DrawHills(offset, kind) - one layer of rolling hills standing on HORIZON_Y.
+;   offset = scroll amount, kind 0 = far layer (tall, hazy), 1 = near layer.
+;   The height of each screen column comes from hill_curve (smooth ramp 0..31)
+;   mirrored into a wave, plus a second smaller wave for variety.
+DrawHills:
+        PROC_ENTER
+        push    es
+        mov     es, [fb_seg]
+        xor     si, si                  ; si = screen column
+.col:   mov     bx, si
+        add     bx, [bp+6]              ; bx = world x of this column
+        cmp     word [bp+4], 0
+        jne     .near
+        mov     ax, bx                  ; ---- far layer
+        and     ax, 127
+        cmp     ax, 63
+        jbe     .f1
+        mov     dx, 127
+        sub     dx, ax
+        mov     ax, dx                  ; mirror: 0..63..0
+.f1:    mov     di, ax
+        mov     al, [hill_curve + di]   ; 0..31
+        xor     ah, ah
+        mov     cx, ax
+        mov     ax, bx
+        add     ax, 17
+        and     ax, 31
+        cmp     ax, 15
+        jbe     .f2
+        mov     dx, 31
+        sub     dx, ax
+        mov     ax, dx                  ; 0..15..0
+.f2:    shl     ax, 2                   ; 0..60
+        mov     di, ax
+        mov     al, [hill_curve + di]
+        xor     ah, ah
+        shr     ax, 1                   ; 0..15
+        add     cx, ax
+        add     cx, 22                  ; height 22..68
+        mov     dl, BG_FAR_TOP
+        mov     dh, BG_FAR_BODY
+        jmp     short .draw
+.near:  mov     ax, bx                  ; ---- near layer
+        and     ax, 255
+        cmp     ax, 127
+        jbe     .n1
+        mov     dx, 255
+        sub     dx, ax
+        mov     ax, dx                  ; mirror: 0..127..0
+.n1:    shr     ax, 1                   ; 0..63
+        mov     di, ax
+        mov     al, [hill_curve + di]   ; 0..31
+        xor     ah, ah
+        mov     cx, ax
+        mov     ax, bx
+        add     ax, 9
+        and     ax, 63
+        cmp     ax, 31
+        jbe     .n2
+        mov     dx, 63
+        sub     dx, ax
+        mov     ax, dx                  ; 0..31..0
+.n2:    shl     ax, 1                   ; 0..62
+        mov     di, ax
+        mov     al, [hill_curve + di]
+        xor     ah, ah
+        shr     ax, 1                   ; 0..15
+        add     cx, ax
+        add     cx, 10                  ; height 10..56
+        mov     dl, BG_NEAR_TOP
+        mov     dh, BG_NEAR_BODY
+.draw:  mov     ax, HORIZON_Y           ; di = (HORIZON_Y - height) * 320 + column
+        sub     ax, cx
+        mov     di, ax
+        shl     di, 8
+        shl     ax, 6
+        add     di, ax
+        add     di, si
+        mov     al, dl
+        mov     ah, dl
+        mov     [es:di], ax             ; bright edge on top (2 pixels)
+        add     di, SCREEN_W
+        dec     cx
+        jz      .next
+        mov     al, dh
+        mov     ah, dh
+.fill:  mov     [es:di], ax             ; body, 2 pixels per write
+        add     di, SCREEN_W
+        loop    .fill
+.next:  add     si, 2                   ; hills are drawn 2 columns at a time
+        cmp     si, SCREEN_W
+        jb      .col
+        pop     es
+        PROC_LEAVE 4
+
+; PaintBackground(camera) - paints sky, sun, clouds and hills into [fb_seg]
+PaintBackground:
+        PROC_ENTER
+        push    es
+        mov     es, [fb_seg]
+        xor     di, di
+        cld
+        mov     al, BG_SKY0
+        mov     cx, 5
+.band:  mov     ah, al                  ; 5 bands of 34 rows ...
+        push    cx
+        mov     cx, 34 * 160
+        rep     stosw
+        pop     cx
+        inc     al
+        loop    .band
+        mov     ah, al
+        mov     cx, 30 * 160            ; ... and the last band of 30 rows
+        rep     stosw
+        pop     es
+        call    DrawSun
+        push    word [bp+4]
+        call    DrawClouds
+        mov     ax, [bp+4]
+        shr     ax, 2                   ; far hills: 1/4 camera speed
+        push    ax
+        push    word 0
+        call    DrawHills
+        mov     ax, [bp+4]
+        shr     ax, 1                   ; near hills: 1/2 camera speed
+        push    ax
+        push    word 1
+        call    DrawHills
+        PROC_LEAVE 2
+
+; DrawBackground(camera) - replaces ClearFrame.  The background is painted into
+;   a second buffer (bg_seg) only when the scroll position has changed; every
+;   frame it is then copied with one REP MOVSW, which costs the same as the old
+;   ClearFrame.  PaintBackground draws into [fb_seg], so we swap the two
+;   segments while painting and swap them back afterwards.
+DrawBackground:
+        PROC_ENTER
+        mov     ax, [bp+4]
+        shr     ax, 1                   ; key 1: hill position (finest step)
+        mov     dx, [bp+4]
+        shr     dx, 3
+        mov     cx, [frame_cnt]
+        shr     cx, 4
+        add     dx, cx                  ; key 2: cloud position
+        cmp     ax, [bg_key1]
+        jne     .paint
+        cmp     dx, [bg_key2]
+        je      .blit
+.paint: mov     [bg_key1], ax
+        mov     [bg_key2], dx
+        push    word [fb_seg]           ; save the real frame buffer segment
+        mov     ax, [bg_seg]
+        mov     [fb_seg], ax            ; paint into the background buffer
+        push    word [bp+4]
+        call    PaintBackground
+        pop     word [fb_seg]           ; restore
+.blit:  push    ds
+        push    es
+        mov     es, [fb_seg]            ; load ES first: after DS changes, [fb_seg]
+        mov     ax, [bg_seg]            ; would be read from the wrong segment
+        mov     ds, ax
+        xor     si, si
+        xor     di, di
+        mov     cx, 32000
+        cld
+        rep     movsw
+        pop     es
+        pop     ds
+        PROC_LEAVE 2
+
 ; ClearFrame - block fill of the whole frame buffer with the sky colour
 ClearFrame:
         PROC_ENTER
@@ -650,317 +943,3 @@ Present:
         pop     es
         pop     ds
         PROC_LEAVE 0
-; DrawTile(x, y, code) - 16x16 opaque tile, clipped left and right.
-;   source address = tile_gfx + code*256 (based addressing)
-DrawTile:
-        PROC_ENTER
-        push    es
-        mov     es, [fb_seg]
-        mov     bx, [bp+4]
-        mov     bh, bl
-        xor     bl, bl                  ; bx = code * 256
-        add     bx, tile_gfx
-        mov     ax, [bp+8]              ; x
-        xor     dx, dx                  ; first visible column c0
-        cmp     ax, 0
-        jge     .l_ok
-        mov     dx, ax
-        neg     dx
-.l_ok:  mov     cx, SCREEN_W
-        sub     cx, ax
-        cmp     cx, 16
-        jle     .r_ok
-        mov     cx, 16
-.r_ok:  sub     cx, dx                  ; visible width
-        jle     .done
-        mov     di, [bp+6]              ; y
-        mov     si, di
-        shl     di, 8
-        shl     si, 6
-        add     di, si
-        add     di, ax
-        add     di, dx                  ; di = y*320 + x + c0
-        mov     si, bx
-        add     si, dx                  ; si = tile row 0 + c0
-        mov     ax, SCREEN_W
-        sub     ax, cx                  ; destination step to next row
-        mov     bx, 16
-        sub     bx, cx                  ; source step to next row
-        mov     dx, 16
-.row:   push    cx
-        rep     movsb
-        pop     cx
-        add     di, ax
-        add     si, bx
-        dec     dx
-        jnz     .row
-.done:  pop     es
-        PROC_LEAVE 6
-
-; DrawSprite(x, y, bitmap, flags)
-;   flags bit0 = mirror (face left), bit1 = tall (16x32).  Colour 0 is
-;   transparent.  Clips against all four screen edges.
-DrawSprite:
-        PROC_ENTER
-        sub     sp, 6                   ; locals: [bp-14]=width [bp-16]=c0 [bp-18]=rows
-        mov     cx, 16
-        test    word [bp+4], 2
-        jz      .h_ok
-        mov     cx, 32
-.h_ok:  mov     ax, [bp+8]              ; y
-        xor     dx, dx                  ; first visible row r0
-        cmp     ax, 0
-        jge     .t_ok
-        mov     dx, ax
-        neg     dx
-.t_ok:  mov     bx, SCREEN_H
-        sub     bx, ax                  ; rows available below y
-        cmp     bx, cx
-        jge     .b_ok
-        mov     cx, bx
-.b_ok:  sub     cx, dx                  ; rows to draw
-        jg      ..@sk1
-        jmp     .done
-..@sk1:
-        mov     [bp-18], cx
-        mov     ax, [bp+8]
-        add     ax, dx                  ; y + r0
-        mov     di, ax
-        shl     di, 8
-        shl     ax, 6
-        add     di, ax
-        mov     si, dx
-        shl     si, 4
-        add     si, [bp+6]              ; bitmap + r0*16
-        mov     ax, [bp+10]             ; x
-        xor     dx, dx                  ; first visible column c0
-        cmp     ax, 0
-        jge     .l_ok
-        mov     dx, ax
-        neg     dx
-.l_ok:  mov     cx, SCREEN_W
-        sub     cx, ax
-        cmp     cx, 16
-        jle     .r_ok
-        mov     cx, 16
-.r_ok:  sub     cx, dx                  ; visible width
-        jle     .done
-        mov     [bp-14], cx
-        mov     [bp-16], dx
-        add     di, ax
-        add     di, dx
-        push    es
-        mov     es, [fb_seg]
-        mov     dx, [bp-18]             ; row counter
-.row:   mov     cx, [bp-14]
-        push    si
-        test    word [bp+4], 1
-        jnz     .mir
-        add     si, [bp-16]
-.px:    mov     al, [si]
-        inc     si
-        or      al, al
-        jz      .skip
-        mov     [es:di], al
-.skip:  inc     di
-        loop    .px
-        jmp     short .rowend
-.mir:   add     si, 15
-        sub     si, [bp-16]
-.mpx:   mov     al, [si]
-        dec     si
-        or      al, al
-        jz      .mskip
-        mov     [es:di], al
-.mskip: inc     di
-        loop    .mpx
-.rowend:
-        pop     si
-        add     si, 16
-        add     di, SCREEN_W
-        sub     di, [bp-14]
-        dec     dx
-        jnz     .row
-        pop     es
-.done:  PROC_LEAVE 8
-
-; DrawChar(x, y, ch, colour, scale) - 8x8 BIOS ROM font glyph.
-;   scale 1 is drawn straight into the buffer; larger scales use FillRect.
-DrawChar:
-        PROC_ENTER
-        cmp     word [bp+4], 1
-        jne     .scaled
-        mov     ax, [bp+10]             ; y
-        mov     di, ax
-        shl     di, 8
-        shl     ax, 6
-        add     di, ax
-        add     di, [bp+12]             ; + x
-        mov     si, [font_off]
-        mov     ax, [bp+8]
-        shl     ax, 3
-        add     si, ax                  ; glyph address in the ROM font
-        mov     bl, [bp+6]              ; colour
-        mov     bh, 8                   ; rows
-        push    ds
-        push    es
-        mov     es, [fb_seg]
-        mov     ds, [font_seg]          ; DS now points at the ROM font
-.g_row: lodsb
-        mov     dx, di
-        mov     cx, 8
-.g_px:  shl     al, 1
-        jnc     .g_clr
-        mov     [es:di], bl
-.g_clr: inc     di
-        loop    .g_px
-        mov     di, dx
-        add     di, SCREEN_W
-        dec     bh
-        jnz     .g_row
-        pop     es
-        pop     ds
-        jmp     .done
-.scaled:
-        mov     si, [font_off]          ; copy the glyph into glyph_buf
-        mov     ax, [bp+8]
-        shl     ax, 3
-        add     si, ax
-        mov     ax, [font_seg]
-        mov     di, glyph_buf
-        push    ds
-        push    es
-        push    cs
-        pop     es
-        mov     ds, ax
-        mov     cx, 8
-        rep     movsb
-        pop     es
-        pop     ds
-        mov     di, [bp+10]             ; current pixel row y
-        xor     bx, bx                  ; glyph row
-.s_row: mov     dl, [glyph_buf + bx]
-        mov     si, [bp+12]             ; current pixel column x
-        mov     cx, 8
-.s_col: shl     dl, 1
-        jnc     .s_skip
-        push    si
-        push    di
-        push    word [bp+4]
-        push    word [bp+4]
-        push    word [bp+6]
-        call    FillRect
-.s_skip:
-        add     si, [bp+4]
-        loop    .s_col
-        add     di, [bp+4]
-        inc     bx
-        cmp     bx, 8
-        jb      .s_row
-.done:  PROC_LEAVE 10
-
-; DrawString(x, y, string, colour, scale) - zero-terminated string
-DrawString:
-        PROC_ENTER
-        mov     si, [bp+8]
-        mov     bx, [bp+12]             ; running x
-.next:  mov     al, [si]
-        inc     si
-        or      al, al
-        jz      .done
-        xor     ah, ah
-        push    bx
-        push    word [bp+10]
-        push    ax
-        push    word [bp+6]
-        push    word [bp+4]
-        call    DrawChar
-        mov     ax, [bp+4]
-        shl     ax, 3
-        add     bx, ax
-        jmp     .next
-.done:  PROC_LEAVE 10
-
-; DrawNumber(x, y, low, high, digits, colour)
-;   32-bit value high:low is converted by repeated division by 10; the
-;   remainders are pushed on the stack and popped in reverse order.
-DrawNumber:
-        PROC_ENTER
-        mov     si, [bp+8]              ; high word
-        mov     di, [bp+10]             ; low word
-        mov     cx, [bp+6]              ; number of digits
-        mov     bx, 10
-.div:   xor     dx, dx
-        mov     ax, si
-        div     bx                      ; high / 10
-        mov     si, ax
-        mov     ax, di
-        div     bx                      ; (remainder:low) / 10
-        mov     di, ax
-        push    dx                      ; one decimal digit
-        loop    .div
-        mov     cx, [bp+6]
-        mov     bx, [bp+14]             ; x
-.out:   pop     ax
-        add     al, '0'
-        xor     ah, ah
-        push    bx
-        push    word [bp+12]
-        push    ax
-        push    word [bp+4]
-        push    word 1
-        call    DrawChar
-        add     bx, 8
-        loop    .out
-        PROC_LEAVE 12
-
-; ColourTest - Module 2 test screen: every palette colour as a swatch
-ColourTest:
-        PROC_ENTER
-        RECT    0, 0, SCREEN_W, SCREEN_H, COL_BLACK
-        xor     si, si
-.sw:    mov     ax, si
-        and     ax, 7
-        mov     cl, 5
-        shl     ax, cl
-        add     ax, 32                  ; x = 32 + (i mod 8) * 32
-        push    ax
-        mov     ax, si
-        shr     ax, 3
-        mov     cl, 5
-        shl     ax, cl
-        add     ax, 40                  ; y = 40 + (i div 8) * 32
-        push    ax
-        push    word 28
-        push    word 28
-        push    si
-        call    FillRect
-        inc     si
-        cmp     si, 16
-        jb      .sw
-        TEXT    80, 8, str_coltest, COL_WHITE
-        PROC_LEAVE 0
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
