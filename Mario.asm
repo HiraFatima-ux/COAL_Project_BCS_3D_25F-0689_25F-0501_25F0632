@@ -1908,3 +1908,342 @@ ROW     "KKKKKKKKKKKKKKKK"
 ROW     "KKKKKKKKKKKKKKKK"
 % rep 14
 ROW     "GGGGGGGGGGGGDDGK"
+% endrep
+ROW     "KKKKKKKKKKKKKKKK"
+; 8 pipe body - left
+% rep 16
+ROW     "sKGHHGGGGGGGGGGG"
+% endrep
+; 9 pipe body - right
+% rep 16
+ROW     "GGGGGGGGGGGDDGKs"
+% endrep
+; 10 stair block
+ROW     "KKKKKKKKKKKKKKKK"
+ROW     "KTTTTTTTTTTTTTBK"
+% rep 12
+ROW     "KTOOOOOOOOOOOOBK"
+% endrep
+ROW     "KBBBBBBBBBBBBBBK"
+ROW     "KKKKKKKKKKKKKKKK"
+; 11 coin
+SKYROW
+SKYROW
+ROW     "ssssssYYYYssssss"
+ROW     "sssssYYWYYYsssss"
+ROW     "sssssYYWYYYsssss"
+ROW     "sssssYYWYYBsssss"
+ROW     "sssssYYWYYBsssss"
+ROW     "sssssYYWYYBsssss"
+ROW     "sssssYYWYYBsssss"
+ROW     "sssssYYWYYBsssss"
+ROW     "sssssYYWYYBsssss"
+ROW     "sssssYYYYBBsssss"
+ROW     "ssssssYYBBssssss"
+SKYROW
+SKYROW
+SKYROW
+; 12 flag pole
+% rep 16
+ROW     "sssssssGDsssssss"
+% endrep
+; 13 pole top ball
+% rep 5
+SKYROW
+% endrep
+ROW     "ssssssGGGGssssss"
+ROW     "sssssGHHGGDsssss"
+ROW     "sssssGHGGGDsssss"
+ROW     "sssssGGGGGDsssss"
+ROW     "ssssssGDDDssssss"
+ROW     "sssssssGDsssssss"
+% rep 5
+ROW     "sssssssGDsssssss"
+% endrep
+; 14 pole with flag cloth
+ROW     "sssssssGDsssssss"
+ROW     "sssssssGDsssssss"
+ROW     "WWWWWWWGDsssssss"
+ROW     "sWWWWWWGDsssssss"
+ROW     "ssWWWWWGDsssssss"
+ROW     "sssWWWWGDsssssss"
+ROW     "ssssWWWGDsssssss"
+ROW     "sssssWWGDsssssss"
+% rep 8
+ROW     "sssssssGDsssssss"
+% endrep
+
+; ----------------------------------------------------------Small Mario
+spr_small_stand :
+ROW     "....RRRRR......."
+ROW     "...RRRRRRRRR...."
+ROW     "...BBBkkkKk....."
+ROW     "..BkBkkkkKkkk..."
+ROW     "..BkBBkkkkKkkk.."
+ROW     "..BBkkkkKKKK...."
+ROW     "....kkkkkkk....."
+ROW     "...RRURRRR......"
+ROW     "..RRRURRURRR...."
+ROW     ".RRRRUUUURRRR..."
+ROW     ".kkRUYUUYURkk..."
+ROW     ".kkkUUUUUUkkk..."
+ROW     ".kkUUUUUUUUkk..."
+ROW     "...UUU..UUU....."
+ROW     "..BBB....BBB...."
+ROW     ".BBBB....BBBB..."
+spr_small_run1:
+ROW     "....RRRRR......."
+ROW     "...RRRRRRRRR...."
+ROW     "...BBBkkkKk....."
+ROW     "..BkBkkkkKkkk..."
+ROW     "..BkBBkkkkKkkk.."
+ROW     "..BBkkkkKKKK...."
+ROW     "....kkkkkkk....."
+ROW     "...RRURRRR......"
+ROW     "..RRRURRURRR...."
+ROW     ".RRRRUUUURRRR..."
+ROW     ".kkRUYUUYURkk..."
+ROW     "..kUUUUUUUUkk..."
+ROW     "..kUUUUUUUU.k..."
+ROW     ".BBBUUU..UUU...."
+ROW     ".BBB.....UUBB..."
+ROW     "..B........BBB.."
+spr_small_run2:
+ROW     "....RRRRR......."
+ROW     "...RRRRRRRRR...."
+ROW     "...BBBkkkKk....."
+ROW     "..BkBkkkkKkkk..."
+ROW     "..BkBBkkkkKkkk.."
+ROW     "..BBkkkkKKKK...."
+ROW     "....kkkkkkk....."
+ROW     "...RRURRRR......"
+ROW     "..RRRURRURRR...."
+ROW     ".RRRRUUUURRRR..."
+ROW     "..kRUYUUYURkk..."
+ROW     "...kUUUUUUUk...."
+ROW     "....UUUUUUU....."
+ROW     "....UUU.UUUBB..."
+ROW     "...BBB....BBB..."
+ROW     "...BBB....BBB..."
+spr_small_jump:
+ROW     "....RRRRR...kk.."
+ROW     "...RRRRRRRRRkk.."
+ROW     "...BBBkkkKkkk..."
+ROW     "..BkBkkkkKkkk..."
+ROW     "..BkBBkkkkKkkk.."
+ROW     "..BBkkkkKKKK...."
+ROW     "....kkkkkkk.R..."
+ROW     "..RRRURRRURRR..."
+ROW     ".RRRRRURRURRRR.."
+ROW     ".RRRRUUUUURRRR.."
+ROW     "kkRRUYUUUYURR..."
+ROW     "kkkUUUUUUUUU...."
+ROW     "..kUUUUUUUUUBB.."
+ROW     "...UUUU..UUBBB.."
+ROW     "..BBB.....BBBB.."
+ROW     ".BBBB..........."
+; ---------------------------------------------------------- - Super Mario
+% macro SUPER_TOP 0
+ROW     "....RRRRR......."
+ROW     "...RRRRRRRRR...."
+ROW     "...BBBkkkKk....."
+ROW     "..BkBkkkkKkkk..."
+ROW     "..BkBBkkkkKkkk.."
+ROW     "..BBkkkkKKKK...."
+ROW     "....kkkkkkk....."
+ROW     "...RRRURRRR....."
+ROW     "..RRRRURRURRRR.."
+ROW     ".RRRRRUUUURRRRR."
+ROW     ".kkRRUYUUYURRkk."
+ROW     ".kkkRUUUUUURkkk."
+ROW     ".kkkUUUUUUUUkkk."
+ROW     "..kkUUUUUUUUkk.."
+ROW     "...UUUUUUUUUU..."
+ROW     "..UUUUUUUUUUUU.."
+% endmacro
+spr_super_stand :
+SUPER_TOP
+ROW     "..UUUUUUUUUUUU.."
+ROW     "..UUUUUUUUUUUU.."
+ROW     "..UUUUUUUUUUUU.."
+% rep 8
+ROW     "..UUUUU..UUUUU.."
+% endrep
+ROW     "..UUUUU..UUUUU.."
+ROW     "..BBBBB..BBBBB.."
+ROW     ".BBBBBB..BBBBBB."
+ROW     ".BBBBBB..BBBBBB."
+spr_super_run:
+SUPER_TOP
+ROW     "..UUUUUUUUUUUU.."
+ROW     "..UUUUUUUUUUUU.."
+ROW     "..UUUUUUUUUUUU.."
+ROW     ".UUUUU...UUUUU.."
+ROW     ".UUUUU....UUUU.."
+ROW     "UUUUU.....UUUU.."
+ROW     "UUUU......UUUU.."
+ROW     "UUUU.......UUU.."
+ROW     "BBBB.......UUU.."
+ROW     "BBBBB......UUU.."
+ROW     "BBBBB......BBBB."
+ROW     ".BBB.......BBBB."
+ROW     "...............B"
+ROW     "................"
+ROW     "................"
+ROW     "................"
+spr_super_jump:
+SUPER_TOP
+ROW     "..UUUUUUUUUUUU.."
+ROW     "..UUUUUUUUUUUU.."
+ROW     "..UUUUUUUUUUUU.."
+ROW     "..UUUUU..UUUUUU."
+ROW     "..UUUUU...UUUUU."
+ROW     "..UUUU.....UUUU."
+ROW     "..UUUU.....UUUU."
+ROW     ".BBBBB.....UUUU."
+ROW     ".BBBBB.....BBBBB"
+ROW     ".BBBB......BBBBB"
+ROW     "................"
+ROW     "................"
+ROW     "................"
+ROW     "................"
+ROW     "................"
+ROW     "................"
+
+; ------------------------------------------------------------ - enemies etc.
+spr_goomba:
+BLANK
+ROW     ".....BBBBBB....."
+ROW     "...BBBBBBBBBB..."
+ROW     "..BBBBBBBBBBBB.."
+ROW     ".BBBBBBBBBBBBBB."
+ROW     ".BBKKBBBBBBKKBB."
+ROW     "BBBKWWBBBBWWKBBB"
+ROW     "BBBBKWKBBKWKBBBB"
+ROW     "BBBBBBBBBBBBBBBB"
+ROW     "..BBBBTTTTBBBB.."
+ROW     "....TTTTTTTT...."
+ROW     "....TTWWWWTT...."
+ROW     "....TTTTTTTT...."
+ROW     "...KKK....KKK..."
+ROW     "..KKKKK..KKKKK.."
+ROW     "..KKKKK..KKKKK.."
+spr_goomba_flat:
+% rep 11
+BLANK
+% endrep
+ROW     "...BBBBBBBBBB..."
+ROW     ".BBBKWBBBBWKBBB."
+ROW     "BBBBBBBBBBBBBBBB"
+ROW     ".TTTTTTTTTTTTTT."
+ROW     "..KKKK....KKKK.."
+spr_koopa:
+ROW     "......kkkk......"
+ROW     ".....kkkkkk....."
+ROW     ".....kKWkkkk...."
+ROW     ".....kkkkkk....."
+ROW     "......kkkk......"
+ROW     "....GGGGGGGG...."
+ROW     "...GGDGGGGDGG..."
+ROW     "..GGGDGGGGDGGG.."
+ROW     "..GGDDGGGGDDGG.."
+ROW     "..GGGGGGGGGGGG.."
+ROW     "..GGGDGGGGDGGG.."
+ROW     "..TTGGGGGGGGTT.."
+ROW     "...TTTTTTTTTT..."
+ROW     "...kk......kk..."
+ROW     "..kkkk....kkkk.."
+ROW     "..BBBB....BBBB.."
+spr_shell:
+BLANK
+BLANK
+BLANK
+BLANK
+ROW     ".....GGGGGG....."
+ROW     "...GGGGGGGGGG..."
+ROW     "..GGDGGGGGGDGG.."
+ROW     ".GGGDGGWWGGDGGG."
+ROW     ".GGDDGWWWWGDDGG."
+ROW     ".GGGGGGWWGGGGGG."
+ROW     ".GGDGGGGGGGGDGG."
+ROW     ".TGGDDGGGGDDGGT."
+ROW     ".TTTGGGGGGGGTTT."
+ROW     "..TTTTTTTTTTTT.."
+ROW     "...TTTTTTTTTT..."
+BLANK
+spr_mushroom :
+BLANK
+ROW     ".....RRRRRR....."
+ROW     "...RRRWWWWRRR..."
+ROW     "..RRWWWWWWRRRR.."
+ROW     ".RRRWWWWWWRRWWR."
+ROW     ".RRRRWWWWRRRWWR."
+ROW     "RRWWRRRRRRRWWRRR"
+ROW     "RWWWWRRRRRRWWWRR"
+ROW     "RWWWWRRRRRRRRRRR"
+ROW     "RRWWRRRRRRRRWWRR"
+ROW     "..KKTTTTTTTTKK.."
+ROW     "....TTKTTKTT...."
+ROW     "....TTTTTTTT...."
+ROW     "....TTTTTTTT...."
+ROW     ".....TTTTTT....."
+BLANK
+spr_coin :
+BLANK
+BLANK
+ROW     "......YYYY......"
+ROW     ".....YYWYYY....."
+ROW     ".....YYWYYB....."
+ROW     ".....YYWYYB....."
+ROW     ".....YYWYYB....."
+ROW     ".....YYWYYB....."
+ROW     ".....YYWYYB....."
+ROW     ".....YYWYYB....."
+ROW     ".....YYYYBB....."
+ROW     "......YYBB......"
+BLANK
+BLANK
+BLANK
+BLANK
+spr_heart_full :
+BLANK
+BLANK
+ROW     "..RRRR....RRRR.."
+ROW     ".RRWRRR..RRRRR.."
+ROW     ".RWRRRRRRRRRRR.."
+ROW     ".RRRRRRRRRRRRR.."
+ROW     ".RRRRRRRRRRRRR.."
+ROW     "..RRRRRRRRRRR..."
+ROW     "...RRRRRRRRR...."
+ROW     "....RRRRRRR....."
+ROW     ".....RRRRR......"
+ROW     "......RRR......."
+ROW     ".......R........"
+BLANK
+BLANK
+BLANK
+spr_heart_empty :
+BLANK
+BLANK
+ROW     "..XXXX....XXXX.."
+ROW     ".X....X..X....X."
+ROW     ".X.....XX.....X."
+ROW     ".X............X."
+ROW     ".X............X."
+ROW     "..X..........X.."
+ROW     "...X........X..."
+ROW     "....X......X...."
+ROW     ".....X....X....."
+ROW     "......X..X......"
+ROW     ".......XX......."
+BLANK
+BLANK
+BLANK
+art_end :
+
+; ----big tables(zero filled)
+key_state       times 128 db 0
+key_hit         times 128 db 0
+xlat_tab        times 256 db 0
+work_map        times MAP_W * MAP_H db 0
+enemies         times ENT_COUNT * E_SIZE db 0
