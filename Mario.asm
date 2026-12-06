@@ -1635,3 +1635,140 @@ jz.draw
 mov     byte[state], ST_TITLE
 call    FlushKeys
 jmp.out
+.draw:  RECT    0, 0, SCREEN_W, SCREEN_H, COL_BLACK
+TEXTBIG 48, 28, str_complete, COL_YELLOW, 2
+TEXT    64, 72, str_score, COL_WHITE
+NUM     168, 72, [score_lo], [score_hi], 6, COL_WHITE
+TEXT    64, 88, str_coins, COL_WHITE
+NUM     168, 88, [coins], 0, 2, COL_WHITE
+TEXT    64, 104, str_timeleft, COL_WHITE
+mov     ax, [bonus_points]
+xor dx, dx
+mov     bx, 50
+div     bx; seconds left = bonus / 50
+NUM     168, 104, ax, 0, 3, COL_WHITE
+TEXT    200, 104, str_times50, COL_WHITE
+TEXT    64, 120, str_bonus, COL_WHITE
+NUM     168, 120, [bonus_points], 0, 5, COL_YELLOW
+TEXT    80, 160, str_enter, COL_WHITE
+call    Present
+.out:   PROC_LEAVE 0
+
+; --------------------------------------------------------------GAME OVER
+StateGameOver :
+PROC_ENTER
+push    word KEY_ENTER
+call    ConsumeKey
+or ax, ax
+jz.draw
+mov     byte[state], ST_TITLE
+call    FlushKeys
+jmp.out
+.draw:  RECT    0, 0, SCREEN_W, SCREEN_H, COL_BLACK
+TEXTBIG 72, 56, str_gameover, COL_RED, 2
+TEXT    80, 104, str_final, COL_WHITE
+NUM     184, 104, [score_lo], [score_hi], 6, COL_WHITE
+TEXT    80, 150, str_enter, COL_WHITE
+call    Present
+.out:   PROC_LEAVE 0
+
+; ============================================================================ =
+;  DATA
+; ============================================================================ =
+state_table     dw      StateTitle, StatePlaying, StatePaused, StateDying
+dw      StateLifeLost, StateWinSeq, StateLevelDone
+dw      StateGameOver, 0
+
+stomp_table     dw      100, 200, 400, 500, 800, 1000, 2000, 4000, 5000, 8000
+flag_points     dw      5000, 5000, 5000, 5000, 2000, 800, 400, 400, 100, 100, 100, 100
+
+small_sprites   dw      spr_small_stand, spr_small_run1, spr_small_run2, spr_small_jump
+super_sprites   dw      spr_super_stand, spr_super_run, spr_super_run, spr_super_jump
+
+; palette: 16 colours, 6 - bit R, G, B
+palette         db      0, 0, 0, 23, 37, 63, 54, 10, 0, 63, 47, 44
+db      34, 5, 0, 50, 19, 3, 0, 0, 0, 63, 63, 63
+db      62, 46, 0, 0, 42, 0, 0, 22, 0, 63, 38, 14
+db      0, 16, 50, 47, 47, 47, 29, 29, 29, 40, 60, 16
+
+; background colours, 6 - bit R, G, B for palette indices 16..31
+bg_palette      db      14, 26, 58, 18, 31, 60, 23, 37, 63, 30, 44, 63
+db      38, 51, 63, 46, 57, 63, 34, 52, 50, 26, 44, 44
+db      24, 52, 20, 14, 40, 16, 63, 63, 63, 50, 55, 63
+db      63, 60, 28, 60, 60, 46, 0, 0, 0, 0, 0, 0
+
+; hill height ramp(smooth step 0..31)
+hill_curve:
+db      0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4
+db      5, 5, 6, 6, 7, 8, 8, 9, 10, 11, 11, 12, 13, 14, 14, 15
+db      16, 17, 17, 18, 19, 20, 20, 21, 22, 23, 23, 24, 25, 25, 26, 26
+db      27, 27, 28, 28, 29, 29, 29, 30, 30, 30, 31, 31, 31, 31, 31, 31
+
+; cloud picture : column offset, row offset, width, colour(0FFh ends the list)
+cloud_shape     db      24, 0, 14, BG_CLOUD
+db      20, 1, 22, BG_CLOUD
+db      8, 2, 12, BG_CLOUD
+db      16, 2, 30, BG_CLOUD
+db      4, 3, 44, BG_CLOUD
+db      2, 4, 50, BG_CLOUD
+db      0, 5, 52, BG_CLOUD
+db      0, 6, 52, BG_CLOUD
+db      2, 7, 48, BG_CLOUD2
+db      6, 8, 40, BG_CLOUD2
+db      0FFh
+; cloud positions(base x, y); the pattern repeats every 512 pixels
+cloud_tab       dw      20, 40, 120, 64, 230, 32, 330, 76, 430, 52
+
+; ASCII art character->palette index(pairs, zero terminated)
+colour_pairs    db      's', 1, 'R', 2, 'k', 3, 'B', 4, 'O', 5, 'K', 6, 'W', 7, 'Y', 8
+db      'G', 9, 'D', 10, 'T', 11, 'U', 12, 'L', 13, 'X', 14, 'H', 15, 0
+; level map character->tile code
+tile_pairs      db      'G', 1, 'B', 2, 'Q', 3, 'M', 4, 'E', 5, '<', 6, '>', 7, '(', 8
+db      ')', 9, 'S', 10, 'C', 11, '|', 12, 'o', 13, 'F', 14, 0
+
+str_title1      db      'SUPER MARIO', 0
+str_title2      db      'ENGINE', 0
+str_start       db      'START GAME', 0
+str_exit        db      'EXIT', 0
+str_arrow       db      '>', 0
+str_course      db      'EL2003 COAL  FALL 2026', 0
+str_team        db      'TEAM: STUDENT 1 + STUDENT 2', 0
+str_score       db      'SCORE', 0
+str_coins       db      'COINS', 0
+str_world       db      'WORLD', 0
+str_world_val   db      '1-1', 0
+str_world_full  db      'WORLD 1-1', 0
+str_time        db      'TIME', 0
+str_lives       db      'LIVES', 0
+str_x           db      'x', 0
+str_paused      db      'PAUSED', 0
+str_complete    db      'LEVEL COMPLETE', 0
+str_timeleft    db      'TIME LEFT', 0
+str_times50     db      'x 50', 0
+str_bonus       db      'TIME BONUS', 0
+str_enter       db      'PRESS ENTER', 0
+str_gameover    db      'GAME OVER', 0
+str_final       db      'FINAL SCORE', 0
+str_coltest     db      'COLOUR TEST', 0
+msg_no_memory   db      'Not enough memory.', 13, 10, '$'
+
+; ----system variables
+fb_seg          dw      0
+bg_seg          dw      0
+bg_key1         dw      0FFFFh; last painted hill / cloud position
+bg_key2         dw      0FFFFh
+font_seg        dw      0
+font_off        dw      0
+old_kbd         dd      0
+old_timer       dd      0
+tick_counter    dw      0
+tick_acc        dw      0
+last_tick       dw      0
+tick_delta      dw      1
+kb_ext          db      0
+frame_cnt       dw      0
+glyph_buf       times 8 db 0
+; ----game variables
+state           db      ST_TITLE
+title_sel       db      0
+score_lo        dw      0; 32 - bit score : low word first
