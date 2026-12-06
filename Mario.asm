@@ -1365,3 +1365,131 @@ xor si, si
     cmp     si, 20
     jb.ground
     RECT    0, 160, SCREEN_W, 40, COL_BLACK
+    SPRITE  56, 112, spr_small_stand, 0
+    SPRITE  248, 112, spr_goomba, 0
+    SPRITE  200, 112, spr_koopa, 1
+    TEXTBIG 30, 18, str_title1, COL_BLACK, 3
+    TEXTBIG 28, 16, str_title1, COL_RED, 3
+    TEXTBIG 90, 46, str_title2, COL_BLACK, 3
+    TEXTBIG 88, 44, str_title2, COL_YELLOW, 3
+    TEXT    120, 84, str_start, COL_BLACK
+    TEXT    120, 100, str_exit, COL_BLACK
+    mov     ax, 84
+    cmp     byte[title_sel], 0
+    je.mark
+    mov     ax, 100
+    .mark:  push    word 104
+    push    ax
+    push    word str_arrow
+    push    word COL_RED
+    push    word 1
+    call    DrawString
+    TEXT    56, 164, str_course, COL_WHITE
+    TEXT    40, 176, str_team, COL_YELLOW
+    call    Present
+    .out:   PROC_LEAVE 0
+
+    ; --------------------------------------------------------------PLAYING
+    StatePlaying :
+PROC_ENTER
+push    word KEY_P
+call    ConsumeKey
+or ax, ax
+jz.no_pause
+mov     byte[state], ST_PAUSED
+RECT    96, 80, 128, 40, COL_BLACK
+TEXTBIG 112, 92, str_paused, COL_WHITE, 2
+call    Present
+jmp.out
+.no_pause:
+push    word KEY_ESC
+call    ConsumeKey
+or ax, ax
+jz.no_esc
+mov     byte[state], ST_TITLE
+call    FlushKeys
+jmp.out
+.no_esc:
+call    DebugKeys
+call    UpdateMario; 3
+call    UpdateEnemies; 4
+call    ResolveEntities; 5
+call    ScanTiles
+; 6. clock(from real timer ticks), invulnerability, coin pop
+mov     ax, [tick_delta]
+add[clock_acc], ax
+.clock: cmp     word[clock_acc], TICKS_PER_SEC
+jb.inv
+sub     word[clock_acc], TICKS_PER_SEC
+cmp     word[time_left], 0
+je.clock
+dec     word[time_left]
+jmp     short.clock
+.inv:   cmp     word[mario_invuln], 0
+je.pop
+dec     word[mario_invuln]
+.pop : cmp     word[pop_timer], 0
+je.checks
+dec     word[pop_timer]
+sub     word[pop_y], 3
+.checks :
+    ; 7. death and flag pole
+    cmp     word[mario_dead], 0
+    jne.hop
+    cmp     word[time_left], 0
+    je.hop
+    cmp     word[mario_y], 192; pit: top of Mario below the map
+    jge.pit
+    cmp     word[pole_hit], 0
+    jne.win
+    jmp     short.camera
+    .hop : mov     word[mario_vy], DEATH_HOP
+    jmp     short.die
+    .pit : cmp     word[mario_vy], 0
+    jge.die
+    mov     word[mario_vy], 0
+    .die : mov     word[mario_vx], 0
+    mov     word[mario_ground], 0
+    mov     word[mario_invuln], 0
+    mov     word[death_timer], 0
+    mov     byte[state], ST_DYING
+    jmp     short.camera
+    .win:   call    StartWin
+    .camera :
+    call    UpdateCamera; 8
+    push    word[camera_x]
+    call    RenderGame; 9
+    call    Present; 10
+    .out:   PROC_LEAVE 0
+
+    ; DebugKeys(listed in the README) : F1 time = 5s, F2 coins = 99, F3 Super, F4 skip
+    DebugKeys :
+PROC_ENTER
+push    word KEY_F1
+call    ConsumeKey
+or ax, ax
+jz.f2
+mov     word[time_left], 5
+mov     word[clock_acc], 0
+.f2:    push    word KEY_F2
+call    ConsumeKey
+or ax, ax
+jz.f3
+mov     word[coins], 99
+.f3 : push    word KEY_F3
+call    ConsumeKey
+or ax, ax
+jz.f4
+cmp     word[mario_hp], 2
+jae.f4
+mov     word[mario_hp], 2
+mov     word[mario_form], 1
+sub     word[mario_y], 16
+mov     word[mario_h], 32
+.f4:    push    word KEY_F4
+call    ConsumeKey
+or ax, ax
+jz.out
+mov     word[mario_x], 784
+mov     word[camera_x], 624
+.out:   PROC_LEAVE 0
