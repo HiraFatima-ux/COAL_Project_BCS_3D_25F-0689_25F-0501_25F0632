@@ -650,6 +650,296 @@ Present:
         pop     es
         pop     ds
         PROC_LEAVE 0
+; DrawTile(x, y, code) - 16x16 opaque tile, clipped left and right.
+;   source address = tile_gfx + code*256 (based addressing)
+DrawTile:
+        PROC_ENTER
+        push    es
+        mov     es, [fb_seg]
+        mov     bx, [bp+4]
+        mov     bh, bl
+        xor     bl, bl                  ; bx = code * 256
+        add     bx, tile_gfx
+        mov     ax, [bp+8]              ; x
+        xor     dx, dx                  ; first visible column c0
+        cmp     ax, 0
+        jge     .l_ok
+        mov     dx, ax
+        neg     dx
+.l_ok:  mov     cx, SCREEN_W
+        sub     cx, ax
+        cmp     cx, 16
+        jle     .r_ok
+        mov     cx, 16
+.r_ok:  sub     cx, dx                  ; visible width
+        jle     .done
+        mov     di, [bp+6]              ; y
+        mov     si, di
+        shl     di, 8
+        shl     si, 6
+        add     di, si
+        add     di, ax
+        add     di, dx                  ; di = y*320 + x + c0
+        mov     si, bx
+        add     si, dx                  ; si = tile row 0 + c0
+        mov     ax, SCREEN_W
+        sub     ax, cx                  ; destination step to next row
+        mov     bx, 16
+        sub     bx, cx                  ; source step to next row
+        mov     dx, 16
+.row:   push    cx
+        rep     movsb
+        pop     cx
+        add     di, ax
+        add     si, bx
+        dec     dx
+        jnz     .row
+.done:  pop     es
+        PROC_LEAVE 6
+
+; DrawSprite(x, y, bitmap, flags)
+;   flags bit0 = mirror (face left), bit1 = tall (16x32).  Colour 0 is
+;   transparent.  Clips against all four screen edges.
+DrawSprite:
+        PROC_ENTER
+        sub     sp, 6                   ; locals: [bp-14]=width [bp-16]=c0 [bp-18]=rows
+        mov     cx, 16
+        test    word [bp+4], 2
+        jz      .h_ok
+        mov     cx, 32
+.h_ok:  mov     ax, [bp+8]              ; y
+        xor     dx, dx                  ; first visible row r0
+        cmp     ax, 0
+        jge     .t_ok
+        mov     dx, ax
+        neg     dx
+.t_ok:  mov     bx, SCREEN_H
+        sub     bx, ax                  ; rows available below y
+        cmp     bx, cx
+        jge     .b_ok
+        mov     cx, bx
+.b_ok:  sub     cx, dx                  ; rows to draw
+        jg      ..@sk1
+        jmp     .done
+..@sk1:
+        mov     [bp-18], cx
+        mov     ax, [bp+8]
+        add     ax, dx                  ; y + r0
+        mov     di, ax
+        shl     di, 8
+        shl     ax, 6
+        add     di, ax
+        mov     si, dx
+        shl     si, 4
+        add     si, [bp+6]              ; bitmap + r0*16
+        mov     ax, [bp+10]             ; x
+        xor     dx, dx                  ; first visible column c0
+        cmp     ax, 0
+        jge     .l_ok
+        mov     dx, ax
+        neg     dx
+.l_ok:  mov     cx, SCREEN_W
+        sub     cx, ax
+        cmp     cx, 16
+        jle     .r_ok
+        mov     cx, 16
+.r_ok:  sub     cx, dx                  ; visible width
+        jle     .done
+        mov     [bp-14], cx
+        mov     [bp-16], dx
+        add     di, ax
+        add     di, dx
+        push    es
+        mov     es, [fb_seg]
+        mov     dx, [bp-18]             ; row counter
+.row:   mov     cx, [bp-14]
+        push    si
+        test    word [bp+4], 1
+        jnz     .mir
+        add     si, [bp-16]
+.px:    mov     al, [si]
+        inc     si
+        or      al, al
+        jz      .skip
+        mov     [es:di], al
+.skip:  inc     di
+        loop    .px
+        jmp     short .rowend
+.mir:   add     si, 15
+        sub     si, [bp-16]
+.mpx:   mov     al, [si]
+        dec     si
+        or      al, al
+        jz      .mskip
+        mov     [es:di], al
+.mskip: inc     di
+        loop    .mpx
+.rowend:
+        pop     si
+        add     si, 16
+        add     di, SCREEN_W
+        sub     di, [bp-14]
+        dec     dx
+        jnz     .row
+        pop     es
+.done:  PROC_LEAVE 8
+
+; DrawChar(x, y, ch, colour, scale) - 8x8 BIOS ROM font glyph.
+;   scale 1 is drawn straight into the buffer; larger scales use FillRect.
+DrawChar:
+        PROC_ENTER
+        cmp     word [bp+4], 1
+        jne     .scaled
+        mov     ax, [bp+10]             ; y
+        mov     di, ax
+        shl     di, 8
+        shl     ax, 6
+        add     di, ax
+        add     di, [bp+12]             ; + x
+        mov     si, [font_off]
+        mov     ax, [bp+8]
+        shl     ax, 3
+        add     si, ax                  ; glyph address in the ROM font
+        mov     bl, [bp+6]              ; colour
+        mov     bh, 8                   ; rows
+        push    ds
+        push    es
+        mov     es, [fb_seg]
+        mov     ds, [font_seg]          ; DS now points at the ROM font
+.g_row: lodsb
+        mov     dx, di
+        mov     cx, 8
+.g_px:  shl     al, 1
+        jnc     .g_clr
+        mov     [es:di], bl
+.g_clr: inc     di
+        loop    .g_px
+        mov     di, dx
+        add     di, SCREEN_W
+        dec     bh
+        jnz     .g_row
+        pop     es
+        pop     ds
+        jmp     .done
+.scaled:
+        mov     si, [font_off]          ; copy the glyph into glyph_buf
+        mov     ax, [bp+8]
+        shl     ax, 3
+        add     si, ax
+        mov     ax, [font_seg]
+        mov     di, glyph_buf
+        push    ds
+        push    es
+        push    cs
+        pop     es
+        mov     ds, ax
+        mov     cx, 8
+        rep     movsb
+        pop     es
+        pop     ds
+        mov     di, [bp+10]             ; current pixel row y
+        xor     bx, bx                  ; glyph row
+.s_row: mov     dl, [glyph_buf + bx]
+        mov     si, [bp+12]             ; current pixel column x
+        mov     cx, 8
+.s_col: shl     dl, 1
+        jnc     .s_skip
+        push    si
+        push    di
+        push    word [bp+4]
+        push    word [bp+4]
+        push    word [bp+6]
+        call    FillRect
+.s_skip:
+        add     si, [bp+4]
+        loop    .s_col
+        add     di, [bp+4]
+        inc     bx
+        cmp     bx, 8
+        jb      .s_row
+.done:  PROC_LEAVE 10
+
+; DrawString(x, y, string, colour, scale) - zero-terminated string
+DrawString:
+        PROC_ENTER
+        mov     si, [bp+8]
+        mov     bx, [bp+12]             ; running x
+.next:  mov     al, [si]
+        inc     si
+        or      al, al
+        jz      .done
+        xor     ah, ah
+        push    bx
+        push    word [bp+10]
+        push    ax
+        push    word [bp+6]
+        push    word [bp+4]
+        call    DrawChar
+        mov     ax, [bp+4]
+        shl     ax, 3
+        add     bx, ax
+        jmp     .next
+.done:  PROC_LEAVE 10
+
+; DrawNumber(x, y, low, high, digits, colour)
+;   32-bit value high:low is converted by repeated division by 10; the
+;   remainders are pushed on the stack and popped in reverse order.
+DrawNumber:
+        PROC_ENTER
+        mov     si, [bp+8]              ; high word
+        mov     di, [bp+10]             ; low word
+        mov     cx, [bp+6]              ; number of digits
+        mov     bx, 10
+.div:   xor     dx, dx
+        mov     ax, si
+        div     bx                      ; high / 10
+        mov     si, ax
+        mov     ax, di
+        div     bx                      ; (remainder:low) / 10
+        mov     di, ax
+        push    dx                      ; one decimal digit
+        loop    .div
+        mov     cx, [bp+6]
+        mov     bx, [bp+14]             ; x
+.out:   pop     ax
+        add     al, '0'
+        xor     ah, ah
+        push    bx
+        push    word [bp+12]
+        push    ax
+        push    word [bp+4]
+        push    word 1
+        call    DrawChar
+        add     bx, 8
+        loop    .out
+        PROC_LEAVE 12
+
+; ColourTest - Module 2 test screen: every palette colour as a swatch
+ColourTest:
+        PROC_ENTER
+        RECT    0, 0, SCREEN_W, SCREEN_H, COL_BLACK
+        xor     si, si
+.sw:    mov     ax, si
+        and     ax, 7
+        mov     cl, 5
+        shl     ax, cl
+        add     ax, 32                  ; x = 32 + (i mod 8) * 32
+        push    ax
+        mov     ax, si
+        shr     ax, 3
+        mov     cl, 5
+        shl     ax, cl
+        add     ax, 40                  ; y = 40 + (i div 8) * 32
+        push    ax
+        push    word 28
+        push    word 28
+        push    si
+        call    FillRect
+        inc     si
+        cmp     si, 16
+        jb      .sw
+        TEXT    80, 8, str_coltest, COL_WHITE
+        PROC_LEAVE 0
 
 
 
