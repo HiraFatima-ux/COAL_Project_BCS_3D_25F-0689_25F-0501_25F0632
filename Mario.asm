@@ -1493,3 +1493,145 @@ jz.out
 mov     word[mario_x], 784
 mov     word[camera_x], 624
 .out:   PROC_LEAVE 0
+; StartWin - flag pole touched : score by height, freeze clock, snap to pole
+StartWin :
+PROC_ENTER
+mov     bx, [mario_y]
+add     bx, [mario_h]
+dec     bx
+shr     bx, 4; map row of Mario's feet
+cmp     bx, 11
+jbe.row_ok
+mov     bx, 11
+.row_ok:
+shl     bx, 1
+push    word[flag_points + bx]
+call    AddScore
+mov     ax, [pole_col]
+shl     ax, 4
+sub     ax, 7
+mov[mario_x], ax
+mov     word[mario_xl], 0
+mov     word[mario_vx], 0
+mov     word[mario_vy], 0
+mov     word[mario_ground], 0; hanging pose
+mov     word[mario_facing], 1
+mov     word[win_phase], 0
+mov     word[win_timer], 0
+mov     byte[state], ST_WINSEQ
+PROC_LEAVE 0
+
+; ----------------------------------------------------------------PAUSED
+StatePaused :
+PROC_ENTER
+push    word KEY_P
+call    ConsumeKey
+or ax, ax
+jz.esc
+mov     byte[state], ST_PLAYING
+jmp.out
+.esc:   push    word KEY_ESC
+call    ConsumeKey
+or ax, ax
+jz.out
+mov     byte[state], ST_TITLE
+call    FlushKeys
+.out:   PROC_LEAVE 0
+
+; ----------------------------------------------------------------DYING
+StateDying :
+PROC_ENTER
+inc     word[death_timer]
+mov     ax, [mario_vy]
+add     ax, GRAVITY
+cmp     ax, MAX_FALL
+jle.g
+mov     ax, MAX_FALL
+.g:     mov[mario_vy], ax
+push    word mario_yl
+push    ax
+call    AddFixed; no collisions while dying
+push    word[camera_x]
+call    RenderGame
+call    Present
+mov     ax, [death_timer]
+cmp     ax, 150
+jae.finish
+cmp     ax, 45; about 1.5 seconds
+jb.out
+cmp     word[mario_y], 200
+jl.out
+.finish:
+dec     word[lives]
+mov     word[state_timer], LIFELOST_FRAMES
+mov     byte[state], ST_LIFELOST
+cmp     word[lives], 0
+jg.out
+mov     byte[state], ST_GAMEOVER
+call    FlushKeys
+.out:   PROC_LEAVE 0
+
+; ------------------------------------------------------------ - LIFE LOST
+StateLifeLost :
+PROC_ENTER
+RECT    0, 0, SCREEN_W, SCREEN_H, COL_BLACK
+TEXT    124, 72, str_world_full, COL_WHITE
+SPRITE  124, 100, spr_small_stand, 0
+TEXT    148, 106, str_x, COL_WHITE
+NUM     164, 106, [lives], 0, 2, COL_WHITE
+call    Present
+dec     word[state_timer]
+jnz.out
+call    ResetLevel
+mov     byte[state], ST_PLAYING
+.out:   PROC_LEAVE 0
+
+; --------------------------------------------------------------WIN SEQUENCE
+StateWinSeq :
+PROC_ENTER
+cmp     word[win_phase], 0
+jne.walk
+mov     ax, [mario_y]; slide down the pole, 3 px per frame
+add     ax, 3
+mov     bx, ax
+add     bx, [mario_h]
+cmp     bx, 144; top of the base block
+jl.slide_ok
+mov     ax, 144
+sub     ax, [mario_h]
+mov     word[win_phase], 1
+mov     word[mario_ground], 1
+mov     word[mario_vx], WALK_MAX
+mov     word[win_timer], 0
+.slide_ok:
+mov[mario_y], ax
+jmp     short.draw
+.walk : inc     word[mario_x]; walk towards the castle for 1 second
+inc     word[mario_anim]
+inc     word[win_timer]
+cmp     word[win_timer], 30
+jb.draw
+mov     ax, [time_left]; time bonus : seconds left x 50
+mov     dx, 50
+mul     dx
+mov[bonus_points], ax
+push    ax
+call    AddScore
+mov     byte[state], ST_LEVELDONE
+call    FlushKeys
+jmp.out
+.draw:  push    word[camera_x]
+call    RenderGame
+call    Present
+.out : PROC_LEAVE 0
+
+; ------------------------------------------------------ - LEVEL COMPLETE
+StateLevelDone :
+PROC_ENTER
+push    word KEY_ENTER
+call    ConsumeKey
+or ax, ax
+jz.draw
+mov     byte[state], ST_TITLE
+call    FlushKeys
+jmp.out
