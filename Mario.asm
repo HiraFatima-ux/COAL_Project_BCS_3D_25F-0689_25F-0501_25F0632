@@ -547,6 +547,109 @@ FlushKeys:
         PROC_LEAVE 0
 
 ;
+=============================================================================
+;  MODULES 2, 4, 5 - VIDEO, SPRITES, FRAME BUFFER
+;  All drawing goes into the off-screen frame buffer (segment [fb_seg]).
+; =============================================================================
+
+; PutPixel(x, y, colour)
+;   offset = y*320 + x  computed with shifts (y*256 + y*64 + x)
+PutPixel:
+        PROC_ENTER
+        mov     ax, [bp+8]              ; x
+        cmp     ax, SCREEN_W
+        jae     .out                    ; unsigned: also rejects negatives
+        mov     bx, [bp+6]              ; y
+        cmp     bx, SCREEN_H
+        jae     .out
+        mov     di, bx
+        shl     di, 8
+        shl     bx, 6
+        add     di, bx
+        add     di, ax
+        push    es
+        mov     es, [fb_seg]
+        mov     al, [bp+4]
+        mov     [es:di], al
+        pop     es
+.out:   PROC_LEAVE 6
+
+; FillRect(x, y, w, h, colour) - clipped to the right and bottom edges
+FillRect:
+        PROC_ENTER
+        mov     ax, [bp+10]             ; y
+        mov     di, ax
+        shl     di, 8
+        shl     ax, 6
+        add     di, ax
+        add     di, [bp+12]             ; + x
+        mov     ax, [bp+8]              ; w
+        mov     bx, [bp+12]
+        add     bx, ax
+        cmp     bx, SCREEN_W
+        jbe     .w_ok
+        mov     ax, SCREEN_W
+        sub     ax, [bp+12]
+.w_ok:  mov     dx, ax                  ; dx = clipped width
+        mov     cx, [bp+6]              ; h
+        mov     bx, [bp+10]
+        add     bx, cx
+        cmp     bx, SCREEN_H
+        jbe     .h_ok
+        mov     cx, SCREEN_H
+        sub     cx, [bp+10]
+.h_ok:  jcxz    .done
+        or      dx, dx
+        jz      .done
+        push    es
+        mov     es, [fb_seg]
+        mov     al, [bp+4]
+        mov     bx, SCREEN_W
+        sub     bx, dx                  ; distance to next row start
+.row:   push    cx
+        mov     cx, dx
+        rep     stosb
+        pop     cx
+        add     di, bx
+        loop    .row
+        pop     es
+.done:  PROC_LEAVE 10
+
+; ClearFrame - block fill of the whole frame buffer with the sky colour
+ClearFrame:
+        PROC_ENTER
+        push    es
+        mov     es, [fb_seg]
+        xor     di, di
+        mov     ax, (COL_SKY << 8) | COL_SKY
+        mov     cx, 32000
+        rep     stosw
+        pop     es
+        PROC_LEAVE 0
+
+; Present - copy the frame buffer to video memory (A000h) with one REP MOVSW
+Present:
+        PROC_ENTER
+        mov     dx, 3DAh                ; wait for vertical retrace: no tearing
+.w1:    in      al, dx
+        test    al, 08h
+        jnz     .w1
+.w2:    in      al, dx
+        test    al, 08h
+        jz      .w2
+        push    ds
+        push    es
+        mov     ax, [fb_seg]
+        mov     ds, ax
+        mov     ax, 0A000h
+        mov     es, ax
+        xor     si, si
+        xor     di, di
+        mov     cx, 32000
+        rep     movsw
+        pop     es
+        pop     ds
+        PROC_LEAVE 0
 
 
 
