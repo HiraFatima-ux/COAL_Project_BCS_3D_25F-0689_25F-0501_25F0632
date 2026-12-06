@@ -381,3 +381,193 @@ SetPalette:
         int     10h
         pop     es
         PROC_LEAVE 0
+=============================================================================
+;  MODULES 7 and 8 - KEYBOARD AND TIMER INTERRUPT HANDLERS
+; =============================================================================
+; InstallHandlers - save old INT 09h / INT 08h vectors, install ours and set
+;                   the PIT to about 30 Hz.
+InstallHandlers:
+        PROC_ENTER
+        push    es
+        mov     ax, 3509h               ; get vector 09h -> ES:BX
+        int     21h
+        mov     [old_kbd], bx
+        mov     [old_kbd+2], es
+        mov     ax, 3508h               ; get vector 08h
+        int     21h
+        mov     [old_timer], bx
+        mov     [old_timer+2], es
+        pop     es
+        mov     dx, KeyboardISR
+        mov     ax, 2509h               ; set vector 09h -> DS:DX
+        int     21h
+        mov     dx, TimerISR
+        mov     ax, 2508h
+        int     21h
+        cli
+        mov     al, 36h                 ; channel 0, lo/hi byte, mode 3
+        out     43h, al
+        mov     ax, TIMER_DIV
+        out     40h, al
+        mov     al, ah
+        out     40h, al
+        sti
+        PROC_LEAVE 0
+
+; RemoveHandlers - the one and only exit path: restores PIT rate and vectors.
+RemoveHandlers:
+        PROC_ENTER
+        cli
+        mov     al, 36h
+        out     43h, al
+        xor     al, al                  ; divisor 0 = 65536 = 18.2 Hz
+        out     40h, al
+        out     40h, al
+        sti
+        push    ds
+        lds     dx, [old_timer]
+        mov     ax, 2508h
+        int     21h
+        pop     ds
+        push    ds
+        lds     dx, [old_kbd]
+        mov     ax, 2509h
+        int     21h
+        pop     ds
+        PROC_LEAVE 0
+
+; -----------------------------------------------------------------------------
+; KeyboardISR (INT 09h)
+;   Reads the scan code from port 60h, keeps a 128-byte table of held keys and
+;   a second table of 'new key press' events, ignores the E0h prefix and the
+;   fake shift codes that go with it, sends EOI and returns with IRET.
+; -----------------------------------------------------------------------------
+KeyboardISR:
+        push    ax
+        push    bx
+        push    ds
+        push    cs
+        pop     ds
+        in      al, 60h
+        cmp     al, 0E0h                ; extended prefix: remember, ignore
+        je      .prefix
+        cmp     al, 0E1h
+        je      .prefix
+        mov     ah, [kb_ext]
+        mov     byte [kb_ext], 0
+        mov     bl, al
+        and     bl, 7Fh                 ; key number without the release bit
+        xor     bh, bh
+        or      ah, ah
+        jz      .real_key
+        cmp     bl, 2Ah                 ; fake shift that follows E0h
+        je      .done
+        cmp     bl, 36h
+        je      .done
+.real_key:
+        test    al, 80h
+        jnz     .release
+        cmp     byte [key_state + bx], 0
+        jne     .done                   ; typematic repeat: not a new press
+        mov     byte [key_state + bx], 1
+        mov     byte [key_hit + bx], 1
+        jmp     short .done
+.release:
+        mov     byte [key_state + bx], 0
+        jmp     short .done
+.prefix:
+        mov     byte [kb_ext], 1
+.done:
+        mov     al, 20h                 ; end of interrupt
+        out     20h, al
+        pop     ds
+        pop     bx
+        pop     ax
+        iret
+
+; -----------------------------------------------------------------------------
+; TimerISR (INT 08h)
+;   Counts ticks for the game and chains to the original BIOS handler at its
+;   normal 18.2 Hz rate (16-bit accumulator), so the DOS clock stays correct.
+; -----------------------------------------------------------------------------
+TimerISR:
+        push    ax
+        push    ds
+        push    cs
+        pop     ds
+        inc     word [tick_counter]
+        mov     ax, [tick_acc]
+        add     ax, TIMER_DIV
+        mov     [tick_acc], ax
+        jc      .chain
+        mov     al, 20h                 ; not a BIOS tick: do the EOI ourselves
+        out     20h, al
+        pop     ds
+        pop     ax
+        iret
+.chain:
+        pop     ds
+        pop     ax
+        jmp     far [cs:old_timer]      ; BIOS handler does EOI and IRET
+
+; WaitTick - waits until the tick counter changes; sets tick_delta
+WaitTick:
+        PROC_ENTER
+.wait:  mov     ax, [tick_counter]
+        cmp     ax, [last_tick]
+        je      .wait
+        mov     bx, ax
+        sub     bx, [last_tick]
+        mov     [tick_delta], bx
+        mov     [last_tick], ax
+        PROC_LEAVE 0
+
+; ConsumeKey(scan) -> AX = 1 if the key was newly pressed since the last call
+ConsumeKey:
+        FUNC_ENTER
+        mov     bx, [bp+4]
+        xor     ax, ax
+        cmp     byte [key_hit + bx], 0
+        je      .no
+        mov     byte [key_hit + bx], 0
+        mov     ax, 1
+.no:    FUNC_LEAVE 2
+
+; FlushKeys - forget all pending key presses
+FlushKeys:
+        PROC_ENTER
+        push    es
+        push    cs
+        pop     es
+        mov     di, key_hit
+        mov     cx, 128
+        xor     al, al
+        rep     stosb
+        pop     es
+        PROC_LEAVE 0
+
+;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
